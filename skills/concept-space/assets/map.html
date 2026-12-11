@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept space</title>
+<meta name="claude:search" content="An interactive map of concepts around one starting idea. Click an empty point on the canvas and Claude adds concepts that belong in that region. Select a concept to read it or to explode it into its component concepts, which show inside it. Also called an idea map, concept map or mind map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: one-screen tool. Header strip, pannable canvas, detail panel on the right (below at phone width). */
+  --bg: #eef1f0;
+  --surface: #fbfcfb;
+  --ink: #16242b;
+  --muted: #5d6f77;
+  --line: #c3cdce;
+  --topical: #0f7a78;
+  --topical-fill: #d9efec;
+  --structural: #a85a14;
+  --structural-fill: #f6e6d0;
+  --part: #6b4a9a;
+  --part-fill: #e8e0f3;
+  --root-fill: #16242b;
+  --root-ink: #f4f7f6;
+  --shell: #f5f8f7;
+  --cloud: #9fb6c2;
+  --cloud-line: #5f7b8a;
+  --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f171b; --surface: #162127; --ink: #e4ecec; --muted: #8fa1a8; --line: #33444b;
+    --topical: #4fc4bd; --topical-fill: #123937;
+    --structural: #e3a05a; --structural-fill: #3d2a14;
+    --part: #b79be6; --part-fill: #2c2340;
+    --root-fill: #e4ecec; --root-ink: #10191d; --shell: #131d22; --cloud: #3c5868; --cloud-line: #86a3b3;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f171b; --surface: #162127; --ink: #e4ecec; --muted: #8fa1a8; --line: #33444b;
+  --topical: #4fc4bd; --topical-fill: #123937;
+  --structural: #e3a05a; --structural-fill: #3d2a14;
+  --part: #b79be6; --part-fill: #2c2340;
+  --root-fill: #e4ecec; --root-ink: #10191d; --shell: #131d22; --cloud: #3c5868; --cloud-line: #86a3b3;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.45; display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; padding: 12px 16px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+h1 { font-family: var(--display); font-weight: 700; font-size: 22px; margin: 0; text-wrap: balance; }
+.hint { color: var(--muted); margin: 0; flex: 1 1 260px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 12px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; border: 1.5px solid; vertical-align: -1px; }
+.k-root { background: var(--root-fill); border-color: var(--root-fill); }
+.k-topical { background: var(--topical-fill); border-color: var(--topical); }
+.k-structural { background: var(--structural-fill); border-color: var(--structural); }
+.k-part { background: var(--part-fill); border-color: var(--part); }
+main { flex: 1; min-height: 0; display: flex; }
+#stage { position: relative; flex: 1; min-width: 0; min-height: 0; }
+svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+svg.panning { cursor: grabbing; }
+aside { width: 340px; flex: none; border-left: 1px solid var(--line); background: var(--surface); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+#chat { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+#chat[hidden] { display: none; }
+#chat h3 { font-family: var(--display); font-size: 15px; margin: 0; }
+#msgs { display: grid; gap: 8px; }
+.msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user { justify-self: end; max-width: 90%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.msg.assistant { border-left: 3px solid var(--topical); padding-left: 10px; }
+.ideas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+.ideas button { font-size: 12px; padding: 3px 10px; border-radius: 999px; }
+#chatform { display: flex; gap: 6px; }
+#chatform input { flex: 1; min-width: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+aside h2 { font-family: var(--display); font-size: 19px; margin: 6px 0 8px; text-wrap: balance; }
+aside p { margin: 0 0 10px; }
+aside ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
+.chip { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1.5px solid; }
+.chip.root { background: var(--root-fill); color: var(--root-ink); border-color: var(--root-fill); }
+.chip.topical { background: var(--topical-fill); color: var(--topical); border-color: var(--topical); }
+.chip.structural { background: var(--structural-fill); color: var(--structural); border-color: var(--structural); }
+.chip.part { background: var(--part-fill); color: var(--part); border-color: var(--part); }
+.meta { color: var(--muted); font-size: 12.5px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+button { font: inherit; font-weight: 500; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+button.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible, svg [tabindex]:focus-visible { outline: 2px solid var(--topical); outline-offset: 2px; }
+#tools { position: absolute; right: 12px; top: 12px; display: flex; gap: 6px; }
+#tools button { background: var(--surface); }
+#tools button[hidden] { display: none; }
+#status { position: absolute; left: 12px; bottom: 10px; right: 12px; margin: 0; color: var(--muted); font-size: 12.5px; pointer-events: none; }
+#status.err { color: var(--structural); font-weight: 500; }
+#start { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; }
+#start[hidden] { display: none; }
+#start form { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; width: min(420px, 100%); display: grid; gap: 10px; }
+#start label { font-family: var(--display); font-size: 18px; font-weight: 700; }
+input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; }
+
+.edge { stroke: var(--line); stroke-width: 1.5; }
+.elabel { font-family: var(--body); font-size: 9.5px; font-style: italic; text-anchor: middle; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.cont .elabel { stroke: var(--shell); }
+.node { cursor: pointer; }
+.node circle.body { stroke-width: 1.75; }
+.node text { font-family: var(--body); font-size: 11.5px; font-weight: 500; text-anchor: middle; fill: var(--ink); pointer-events: none; }
+.node.root circle.body { fill: var(--root-fill); stroke: var(--root-fill); }
+.node.root text { fill: var(--root-ink); font-weight: 600; }
+.node.topical circle.body { fill: var(--topical-fill); stroke: var(--topical); }
+.node.structural circle.body { fill: var(--structural-fill); stroke: var(--structural); }
+.node.part circle.body { fill: var(--part-fill); stroke: var(--part); }
+.node .has { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
+.node.sel circle.body, .cont.sel > .shell { stroke: var(--ink); stroke-width: 3; }
+.node.shared circle.body { stroke: var(--part); stroke-width: 3; }
+.node.busy circle.body { stroke-dasharray: 5 5; }
+.shell { fill: var(--shell); stroke: var(--part); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.clabel { font-family: var(--display); font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--ink); cursor: pointer; }
+.dir { font-family: var(--body); font-size: 9.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; text-anchor: middle; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.cloud { fill: var(--cloud); fill-opacity: .14; stroke: var(--cloud-line); stroke-width: 1.8; stroke-dasharray: 0.1 6; stroke-linecap: round; pointer-events: none; }
+.cloudname { font-family: var(--display); font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--cloud-line); paint-order: stroke; stroke: var(--bg); stroke-width: 7px; stroke-linejoin: round; pointer-events: none; }
+.ghost { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 5; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ghost { animation: spin 6s linear infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+}
+@media (max-width: 720px) {
+  main { flex-direction: column; }
+  aside { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 50%; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Concept space</h1>
+  <p class="hint">Click an empty point to get concepts that belong there. Click a concept to read it or to explode it.</p>
+  <ul class="legend" aria-label="Legend">
+    <li><i class="k-root"></i>Start concept</li>
+    <li><i class="k-topical"></i>Same subject</li>
+    <li><i class="k-structural"></i>Same structure</li>
+    <li><i class="k-part"></i>Component</li>
+  </ul>
+</header>
+<main>
+  <div id="stage">
+    <svg id="svg" role="application" aria-label="Concept map"><g id="world"></g></svg>
+    <div id="tools">
+      <button id="undo" type="button" hidden>Undo reorganize</button>
+      <button id="reorg" type="button" title="Claude groups the concepts into clouds again and makes a new layout. Select an exploded concept first to reorganize its inside.">Reorganize</button>
+      <button id="fit" type="button">Fit map</button>
+    </div>
+    <div id="start" hidden>
+      <form id="startform">
+        <label for="seed">Start from a concept</label>
+        <input id="seed" name="seed" autocomplete="off" placeholder="For example: second-price auction" maxlength="120">
+        <button class="primary" id="startbtn" type="submit">Make the map</button>
+      </form>
+    </div>
+    <p id="status" role="status"></p>
+  </div>
+  <aside>
+    <div id="detail" aria-live="polite"></div>
+    <section id="chat" hidden>
+      <h3>Ask about this concept</h3>
+      <div id="msgs" aria-live="polite"></div>
+      <form id="chatform">
+        <label class="sr" for="q">Your question</label>
+        <input id="q" name="q" autocomplete="off" maxlength="1000" placeholder="Ask a question">
+        <button id="send" type="submit">Send</button>
+      </form>
+    </section>
+  </aside>
+</main>
+<script>
+"use strict";
+const R = 46, GAP = 14, PAD = 40, RING = 78, S = 100, NS = "http://www.w3.org/2000/svg";
+const KIND = { root: "Start concept", topical: "Same subject", structural: "Same structure", part: "Component" };
+const nodes = new Map();
+const localOnly = new Set();
+const pending = [];
+const busy = new Set();
+const telling = new Set();
+let talk = null, shown = null, reorgBusy = false, undo = null;
+const hold = new Set();
+let db = null, sample = null, sel = null, drag = null, fitted = false, settled = false, starting = false;
+let geo = new Map(), memo = new Map();
+const view = { x: 0, y: 0, k: 1 };
+const $ = (id) => document.getElementById(id);
+const svg = $("svg"), world = $("world");
+
+function uid() { return "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function clamp(v, lo, hi) { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0; }
+function clean(s, max) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, max); }
+function norm(d, id) {
+  return { id, parent: typeof d.parent === "string" ? d.parent : "", label: clean(d.label, 80) || "Untitled", summary: clean(d.summary, 400),
+    rel: KIND[d.rel] ? d.rel : "topical", x: clamp(d.x, -1e5, 1e5), y: clamp(d.y, -1e5, 1e5),
+    links: Array.isArray(d.links) ? d.links.filter((l) => typeof l === "string").slice(0, 6) : [],
+    why: Object.fromEntries(Object.entries(d.why && typeof d.why === "object" && !Array.isArray(d.why) ? d.why : {}).filter((e) => clean(e[1], 30)).slice(0, 6).map((e) => [e[0], clean(e[1], 30)])),
+    open: d.open === true, full: d.full === true, more: typeof d.more === "string" ? d.more.trim().slice(0, 3000) : "", cloud: clean(d.cloud, 40), from: typeof d.from === "string" ? d.from : "",
+    shares: Array.isArray(d.shares) ? d.shares.filter((l) => typeof l === "string").slice(0, 12) : [],
+    chat: (Array.isArray(d.chat) ? d.chat : []).filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string").slice(-30).map((m) => {
+      const o = { role: m.role, text: m.text.slice(0, 2500) };
+      if (Array.isArray(m.ideas)) o.ideas = m.ideas.filter((i) => i && clean(i.label, 80)).slice(0, 3).map((i) => ({ label: clean(i.label, 80), summary: clean(i.summary, 400), rel: KIND[i.rel] && i.rel !== "root" ? i.rel : "topical", relation: clean(i.relation, 30) }));
+      return o;
+    }),
+    batch: typeof d.batch === "string" ? d.batch : "", dir: clean(d.dir, 60) };
+}
+function kids(parent) { return [...nodes.values()].filter((n) => n.parent === parent).sort((a, b) => (a.id < b.id ? -1 : 1)); }
+function rootNode() { return [...nodes.values()].find((n) => n.rel === "root" && !n.parent); }
+function status(msg, err) { const s = $("status"); s.textContent = msg || ""; s.classList.toggle("err", !!err); }
+
+function put(doc) {
+  nodes.set(doc.id, doc);
+  if (!db) { localOnly.add(doc.id); return; }
+  const body = { ...doc }; delete body.id;
+  db.doc("nodes/" + doc.id).set(body).catch((e) => status("The map did not save this change: " + (e && e.message || "unknown error"), true));
+}
+/* Writes many concepts one after the other, so that the store does not refuse a burst. */
+async function putAll(docs) {
+  for (const d of docs) { nodes.set(d.id, d); if (db) hold.add(d.id); else localOnly.add(d.id); }
+  render();
+  if (!db) return;
+  const store = db;
+  for (const d of docs) {
+    const body = { ...d }; delete body.id;
+    try { await store.doc("nodes/" + d.id).set(body); }
+    catch (e) { status("The map did not save a part of the new layout: " + (e && e.message || "unknown error"), true); break; }
+    finally { hold.delete(d.id); }
+  }
+  docs.forEach((d) => hold.delete(d.id));
+}
+function removeTree(id) {
+  for (const c of kids(id)) removeTree(c.id);
+  nodes.delete(id); localOnly.delete(id);
+  if (db) db.doc("nodes/" + id).delete().catch(() => {});
+}
+
+/* Layout. The stored x and y of a node are where it was put. The shown position pushes overlapping nodes apart. */
+function measure(parent) {
+  if (memo.has(parent)) return memo.get(parent);
+  const items = kids(parent).map((n) => ({ n, x: n.x, y: n.y, r: n.open && kids(n.id).length ? Math.max(120, extent(n.id) + PAD + (n.shares.length ? R : 0)) : R, pin: n.rel === "root" || (drag && drag.id === n.id) }));
+  /* A concept that an open concept shares with this level sits on the border of that concept, half inside, as in a Venn diagram. */
+  const ties = [];
+  for (const c of items) if (c.r > R) for (const id of c.n.shares) { const o = items.find((x) => x.n.id === id); if (o && o !== c && o.r === R) ties.push([c, o]); }
+  const tied = (a, b) => ties.some((t) => (t[0] === a && t[1] === b) || (t[0] === b && t[1] === a));
+  for (let pass = 0; pass < 80; pass++) {
+    let moved = false;
+    for (const [c, o] of ties) {
+      if (o.pin) continue;
+      let dx = o.x - c.x, dy = o.y - c.y, d = Math.hypot(dx, dy);
+      if (d < 0.01) { dx = 1; dy = 0; d = 1; }
+      if (Math.abs(d - c.r) > 0.5) { o.x = c.x + dx / d * c.r; o.y = c.y + dy / d * c.r; moved = true; }
+    }
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      if (tied(a, b)) continue;
+      let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      const min = a.r + b.r + GAP;
+      if (d >= min) continue;
+      if (d < 0.01) { const t = (i * 7 + j * 13) % 360 * Math.PI / 180; dx = Math.cos(t); dy = Math.sin(t); d = 1; }
+      const push = (min - d) / 2, ux = dx / d, uy = dy / d;
+      if (a.pin && b.pin) continue;
+      if (a.pin) { b.x += ux * push * 2; b.y += uy * push * 2; }
+      else if (b.pin) { a.x -= ux * push * 2; a.y -= uy * push * 2; }
+      else { a.x -= ux * push; a.y -= uy * push; b.x += ux * push; b.y += uy * push; }
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  memo.set(parent, items);
+  return items;
+}
+function extent(parent) { let m = 0; for (const it of measure(parent)) m = Math.max(m, Math.hypot(it.x, it.y) + it.r); return m; }
+function place(parent, ax, ay) {
+  for (const it of measure(parent)) {
+    geo.set(it.n.id, { ax: ax + it.x, ay: ay + it.y, lx: it.x, ly: it.y, r: it.r });
+    if (it.r > R) place(it.n.id, ax + it.x, ay + it.y);
+  }
+}
+
+function el(name, attrs, text) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+function wrap(s, max, lines) {
+  const out = []; let cur = "";
+  for (const w of s.split(" ")) {
+    if (!cur) cur = w; else if ((cur + " " + w).length <= max) cur += " " + w; else { out.push(cur); cur = w; }
+  }
+  if (cur) out.push(cur);
+  if (out.length > lines) { out.length = lines; out[lines - 1] = out[lines - 1].slice(0, max - 1) + "…"; }
+  return out.map((l) => (l.length > max + 2 ? l.slice(0, max + 1) + "…" : l));
+}
+function convexHull(pts) {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y).filter((q, i, all) => !i || q.x !== all[i - 1].x || q.y !== all[i - 1].y);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of [...p].reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+/* The name of the cloud that holds the point, or "" when the point is outside every cloud of the space. */
+function cloudAt(space, x, y) {
+  const by = new Map();
+  for (const it of measure(space)) if (it.n.cloud) { const k = it.n.cloud.toLowerCase(); if (!by.has(k)) by.set(k, []); by.get(k).push(it); }
+  for (const mem of by.values()) {
+    if (mem.some((it) => Math.hypot(it.x - x, it.y - y) <= it.r + 20)) return mem[0].n.cloud;
+    const h = convexHull(mem);
+    if (h.length < 2) continue;
+    let pos = 0, neg = 0, near = false;
+    for (let i = 0; i < h.length; i++) {
+      const a = h[i], b = h[(i + 1) % h.length], dx = b.x - a.x, dy = b.y - a.y;
+      const c = dx * (y - a.y) - dy * (x - a.x);
+      if (c > 0) pos++; else if (c < 0) neg++;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(a.x + dx * t - x, a.y + dy * t - y) <= R + 20) near = true;
+    }
+    if (near || (h.length > 2 && (!pos || !neg))) return mem[0].n.cloud;
+  }
+  return "";
+}
+/* The outline of a cloud: the convex hull of its concepts, moved out by rad, with round corners. */
+function hullPath(pts, rad) {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y).filter((q, i, all) => !i || q.x !== all[i - 1].x || q.y !== all[i - 1].y);
+  const f = (v) => v.toFixed(1);
+  if (p.length === 1) return `M${f(p[0].x - rad)},${f(p[0].y)}a${rad},${rad} 0 1,1 ${2 * rad},0a${rad},${rad} 0 1,1 ${-2 * rad},0Z`;
+  let h = convexHull(p);
+  const norm2 = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return { x: dy / l, y: -dx / l }; };
+  if (h.length > 2) {
+    const cx = h.reduce((t, q) => t + q.x, 0) / h.length, cy = h.reduce((t, q) => t + q.y, 0) / h.length, n = norm2(h[0], h[1]);
+    if (n.x * ((h[0].x + h[1].x) / 2 - cx) + n.y * ((h[0].y + h[1].y) / 2 - cy) < 0) h = h.reverse();
+  }
+  let d = "";
+  for (let i = 0; i < h.length; i++) {
+    const a = h[i], b = h[(i + 1) % h.length], c = h[(i + 2) % h.length], n = norm2(a, b), m = norm2(b, c);
+    if (!i) d += `M${f(a.x + n.x * rad)},${f(a.y + n.y * rad)}`;
+    d += `L${f(b.x + n.x * rad)},${f(b.y + n.y * rad)}A${rad},${rad} 0 0,1 ${f(b.x + m.x * rad)},${f(b.y + m.y * rad)}`;
+  }
+  return d + "Z";
+}
+function drawSpace(parent, g) {
+  const items = measure(parent), at = new Map(items.map((it) => [it.n.id, it]));
+  const clouds = new Map(), elabels = [];
+  for (const it of items) if (it.n.cloud) { const k = it.n.cloud.toLowerCase(); if (!clouds.has(k)) clouds.set(k, []); clouds.get(k).push(it); }
+  const names = [];
+  for (const mem of clouds.values()) {
+    const ring = [];
+    for (const it of mem) for (let k = 0; k < 24; k++) ring.push({ x: it.x + Math.cos(k * Math.PI / 12) * (it.r + 14), y: it.y + Math.sin(k * Math.PI / 12) * (it.r + 14) });
+    g.append(el("path", { class: "cloud", d: hullPath(ring, 6) }));
+    const top = mem.reduce((a, it) => (it.y - it.r < a.y - a.r ? it : a));
+    names.push(el("text", { class: "cloudname", x: top.x, y: top.y - top.r - 16 }, mem[0].n.cloud + (mem.some((it) => it.n.full) ? " · complete" : "")));
+  }
+  for (const it of items) for (const l of it.n.links) {
+    const o = at.get(l);
+    if (!o) continue;
+    g.append(el("line", { class: "edge", x1: it.x, y1: it.y, x2: o.x, y2: o.y }));
+    const d = Math.hypot(o.x - it.x, o.y - it.y) || 1, t = (it.r + (d - it.r - o.r) / 2) / d;
+    if (it.n.why[l] && d - it.r - o.r > 24) elabels.push(el("text", { class: "elabel", x: it.x + (o.x - it.x) * t, y: it.y + (o.y - it.y) * t + 3 }, it.n.why[l]));
+  }
+  g.append(...elabels);
+  const groups = new Map(), sharedIds = new Set();
+  for (const it of items) if (it.r > R) for (const id of it.n.shares) sharedIds.add(id);
+  for (const it of [...items].sort((a, b) => (b.r > R) - (a.r > R))) {
+    const n = it.n, on = (sel === n.id ? " sel" : "") + (sharedIds.has(n.id) ? " shared" : "");
+    if (n.batch && n.dir && !n.cloud) { const b = groups.get(n.batch) || { x: 0, y: 0, c: 0, dir: n.dir }; b.x += it.x; b.y += it.y; b.c++; groups.set(n.batch, b); }
+    if (it.r > R) {
+      const c = el("g", { class: "cont" + on, transform: `translate(${it.x},${it.y})` });
+      c.append(el("circle", { class: "shell", r: it.r, "data-space": n.id }));
+      c.append(el("text", { class: "clabel", y: -it.r + 24, "data-node": n.id, tabindex: 0, role: "button" }, n.label + (n.full ? " · complete" : "")));
+      const inner = el("g", {}); drawSpace(n.id, inner); c.append(inner);
+      g.append(c);
+    } else {
+      const c = el("g", { class: "node " + n.rel + on + (busy.has(n.id) ? " busy" : ""), transform: `translate(${it.x},${it.y})`, "data-node": n.id, tabindex: 0, role: "button", "aria-label": n.label });
+      c.append(el("circle", { class: "body", r: R }));
+      if (kids(n.id).length) c.append(el("circle", { class: "has", r: R - 5 }));
+      const lines = wrap(n.label, 13, 3);
+      lines.forEach((t, i) => c.append(el("text", { y: (i - (lines.length - 1) / 2) * 13.5 + 4 }, t)));
+      g.append(c);
+    }
+  }
+  g.append(...names);
+  for (const b of groups.values()) {
+    if (b.c < 2) continue;
+    const lines = wrap(b.dir, 18, 2);
+    lines.forEach((t, i) => g.append(el("text", { class: "dir", x: b.x / b.c, y: b.y / b.c + (i - (lines.length - 1) / 2) * 11 + 3 }, t)));
+  }
+  for (const p of pending) if (p.parent === parent) g.append(el("circle", { class: "ghost", cx: p.x, cy: p.y, r: 30 }));
+}
+function render() {
+  memo = new Map(); geo = new Map();
+  place("", 0, 0);
+  world.replaceChildren();
+  drawSpace("", world);
+  world.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
+  const root = rootNode();
+  $("title").textContent = root ? root.label : "Concept space";
+  $("start").hidden = nodes.size > 0 || !settled;
+  $("undo").hidden = !undo || reorgBusy;
+  $("reorg").disabled = reorgBusy || !sample || !nodes.size;
+  if (!nodes.size && !settled) status("The map is loading.");
+  if (nodes.size && !fitted) { fitted = true; fit(); return; }
+  renderPanel();
+}
+function fit() {
+  const items = measure("");
+  if (!items.length) return;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const it of items) { x0 = Math.min(x0, it.x - it.r); y0 = Math.min(y0, it.y - it.r); x1 = Math.max(x1, it.x + it.r); y1 = Math.max(y1, it.y + it.r); }
+  const box = svg.getBoundingClientRect(), w = box.width || 800, h = box.height || 600;
+  view.k = Math.min(1.3, Math.max(0.15, Math.min(w / (x1 - x0 + 120), h / (y1 - y0 + 120))));
+  view.x = w / 2 - (x0 + x1) / 2 * view.k; view.y = h / 2 - (y0 + y1) / 2 * view.k;
+  render();
+}
+
+function addEl(parent, tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; parent.append(e); return e; }
+function renderPanel() {
+  const d = $("detail"); d.replaceChildren();
+  const n = sel && nodes.get(sel);
+  if (!n) {
+    sel = null; shown = null; $("chat").hidden = true;
+    addEl(d, "h2", "", "How to use the map");
+    const ol = addEl(d, "ol");
+    addEl(ol, "li", "", "Position has meaning. Concepts that are near each other are similar, and each direction away from the centre is a different kind of change.");
+    addEl(ol, "li", "", "Click an empty point inside a cloud to get more concepts for that cloud. Click an empty point outside every cloud to get a new cloud for that direction.");
+    addEl(ol, "li", "", "Click a concept to read it, to get an overview, and to ask questions about it. Concepts that come up in the answers can go on the map.");
+    addEl(ol, "li", "", "Explode a concept to see its component concepts inside it.");
+    addEl(ol, "li", "", "Inside an exploded concept, click an empty point to get more components for that region.");
+    addEl(ol, "li", "", "Reorganize makes Claude group the concepts into clouds again and make a new layout. Select an exploded concept first to reorganize its inside.");
+    addEl(ol, "li", "", "Drag a concept to move it. Drag the background to pan. Scroll to zoom.");
+    if (!sample && settled) addEl(d, "p", "meta", "Claude is not available in this view, so the map cannot add concepts.").style.marginTop = "12px";
+    return;
+  }
+  addEl(d, "span", "chip " + n.rel, KIND[n.rel]);
+  addEl(d, "h2", "", n.label);
+  addEl(d, "p", "", n.summary || "No description.");
+  for (const para of n.more.split(/\n\s*\n/)) if (para.trim()) addEl(d, "p", "", para.replace(/\s+/g, " ").trim());
+  const chain = []; for (let p = nodes.get(n.parent); p; p = nodes.get(p.parent)) chain.unshift(p.label);
+  if (chain.length) addEl(d, "p", "meta", "Inside: " + chain.join(" › "));
+  const hosts = kids(n.parent).filter((k) => k.shares.includes(n.id)).map((k) => k.label);
+  if (hosts.length) addEl(d, "p", "meta", "Also a component of: " + hosts.join(", "));
+  if (n.cloud) addEl(d, "p", "meta", "Cloud: " + n.cloud + (kids(n.parent).some((k) => k.full && k.cloud.toLowerCase() === n.cloud.toLowerCase()) ? " (complete)" : ""));
+  if (n.dir) addEl(d, "p", "meta", "Direction: " + n.dir);
+  const count = kids(n.id).length;
+  if (count) addEl(d, "p", "meta", count + (count === 1 ? " component" : " components") + (n.full && !n.cloud ? ", complete" : ""));
+  const a = addEl(d, "div", "actions");
+  const main = addEl(a, "button", "primary", count ? (n.open ? "Collapse" : "Show components") : busy.has(n.id) ? "Claude is working" : "Explode into components");
+  main.type = "button"; main.disabled = busy.has(n.id) || (!count && !sample);
+  main.onclick = () => { if (count) { put({ ...n, open: !n.open }); render(); } else explode(n.id); };
+  if (!n.more) {
+    const more = addEl(a, "button", "", telling.has(n.id) ? "Claude is working" : "Give me an overview");
+    more.type = "button"; more.disabled = telling.has(n.id) || !sample; more.onclick = () => tellMore(n.id);
+  }
+  if (n.rel !== "root") {
+    const rm = addEl(a, "button", "", count ? "Remove with components" : "Remove");
+    rm.type = "button"; rm.onclick = () => { removeTree(n.id); sel = null; render(); };
+  }
+  renderChat(n);
+}
+function renderChat(n) {
+  if (shown !== n.id) { shown = n.id; $("q").value = ""; }
+  $("chat").hidden = !sample && !n.chat.length;
+  const live = talk && talk.id === n.id;
+  $("q").disabled = $("send").disabled = !!talk || !sample;
+  const m = $("msgs"); m.replaceChildren();
+  const list = live ? [...n.chat, { role: "user", text: talk.q }, { role: "assistant", text: talk.a || "Claude is thinking." }] : n.chat;
+  const have = new Set(kids(n.parent).map((k) => k.label.toLowerCase()));
+  for (const msg of list) {
+    addEl(m, "div", "msg " + msg.role, msg.text);
+    const ideas = (msg.ideas || []).filter((i) => !have.has(i.label.toLowerCase()));
+    if (!ideas.length) continue;
+    const row = addEl(m, "div", "ideas"); addEl(row, "span", "", "Add to the map:");
+    for (const i of ideas) { const b = addEl(row, "button", "", "+ " + i.label); b.type = "button"; b.title = i.summary; b.onclick = () => addIdea(n.id, i); }
+  }
+}
+
+/* Claude calls */
+async function ask(prompt, tier) {
+  const r = await sample(prompt, { modelTier: tier || "default", cache: false });
+  const t = r && r.text || "", a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("Claude gave an answer that the map cannot read. Try again.");
+  try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { throw new Error("Claude gave an answer that the map cannot read. Try again."); }
+}
+function nearList(v) {
+  return (Array.isArray(v) ? v : []).map((x) => (typeof x === "string" ? { label: x, relation: "" } : x && typeof x === "object" ? { label: x.label, relation: x.relation } : null)).filter(Boolean);
+}
+function failText(e) {
+  const c = e && e.code;
+  if (c === "not_granted") { sample = null; return "Claude is not available in this view."; }
+  if (c === "rate_limited") return "Claude is busy. Wait a minute, then try again.";
+  return (e && e.message) || "The request to Claude failed. Try again.";
+}
+function spaceText(space) {
+  if (!space) { const r = rootNode(); return `The map is about the concept "${r.label}" (${r.summary}). That concept is at the centre, (0, 0).`; }
+  const n = nodes.get(space), chain = [];
+  for (let p = nodes.get(n.parent); p; p = nodes.get(p.parent)) chain.unshift(p.label);
+  return `This region of the map is the inside of the concept "${n.label}" (${n.summary})${chain.length ? ", which is a part of: " + chain.join(" > ") : ""}. The concepts here are its components. The centre, (0, 0), is the core of "${n.label}".`;
+}
+const f1 = (v) => (v / S).toFixed(1);
+function outerText(space) {
+  const host = nodes.get(space), outer = kids(host.parent).filter((k) => k.id !== space).map((k) => `"${k.label}"`).slice(0, 40).join(", ");
+  return outer ? `Concepts on the level outside "${host.label}": ${outer}. If a concept that belongs at the clicked point is the same as one of them, give it that exact label, so that the map shows it one time, shared.\n\n` : "";
+}
+function explorePrompt(space, x, y) {
+  const items = measure(space).map((it) => ({ it, d: Math.hypot(it.x - x, it.y - y) })).sort((a, b) => a.d - b.d);
+  const near = items.slice(0, 3), A = near[0], B = near[1];
+  const centre = space ? `the core of "${nodes.get(space).label}"` : `"${rootNode().label}"`;
+  let geom;
+  const cosAB = B ? ((A.it.x - x) * (B.it.x - x) + (A.it.y - y) * (B.it.y - y)) / ((A.d || 1) * (B.d || 1)) : 1;
+  if (B && cosAB < -0.2) geom = `The point is between "${A.it.n.label}" and "${B.it.n.label}". The concepts that belong here combine those two, or are the missing step between them.`;
+  else if (Math.hypot(x, y) > Math.hypot(A.it.x, A.it.y) + 20) geom = `The point is beyond "${A.it.n.label}", further from the centre. The concepts that belong here go further along the change that leads from ${centre} to "${A.it.n.label}".`;
+  else geom = `The point is closer to the centre than "${A.it.n.label}" is. The concepts that belong here are nearer to ${centre} than "${A.it.n.label}" is, on the same side.`;
+  const list = items.slice(0, 40).map(({ it }) => `- (${f1(it.x)}, ${f1(it.y)}) "${it.n.label}" [${it.n.rel}${it.n.cloud ? ", cloud: " + it.n.cloud : ""}]: ${it.n.summary}`).join("\n");
+  const cloudNames = [...new Set(items.map(({ it }) => it.n.cloud).filter(Boolean))];
+  const inside = cloudAt(space, x, y);
+  const fullClouds = [...new Set(items.filter(({ it }) => it.n.full && it.n.cloud).map(({ it }) => it.n.cloud))];
+  return `You extend a concept map. On this map position has meaning: concepts that are near each other are similar, and each direction away from the centre is a different kind of change to the central concept.
+
+${spaceText(space)}
+
+Concepts on the map now, with their coordinates:
+${list}
+
+${space ? outerText(space) : ""}The user clicked the empty point (${f1(x)}, ${f1(y)}). The nearest concepts are: ${near.map((n) => `"${n.it.n.label}" at distance ${f1(n.d)}`).join(", ")}.
+${geom}
+
+First decide what this region of the space means. Then give the concepts that belong at that point, 3 maximum. Each must be a real concept that truly belongs there, clearly different from the others and from every concept on the map. Prefer specific, real, named concepts to vague categories. If 3 good concepts exist, make one of them a concept that a well-read person does not think of immediately.
+
+Fewer than 3 is the correct answer when fewer belong. Some regions are a closed set, for example the members of one family or the cases of a complete classification. When the map already holds every concept that belongs in this region, do not invent a concept and do not stretch the relevance: give an empty "concepts" list, set "exhausted" to true, and say why in "reason".${fullClouds.length ? " These clouds are complete, so add nothing to them: " + fullClouds.map((c) => `"${c}"`).join(", ") + "." : ""}
+
+Reply with JSON only, in this shape:
+{"direction": "a name of 2 to 5 words for what this region means", "cloud": "the cloud that the new concepts belong to, or the cloud that is complete", "exhausted": false, "reason": "only when exhausted: one sentence of at most 25 words that says why nothing more belongs here", "concepts": [{"label": "1 to 4 words", "summary": "one sentence of at most 28 words that says what it is and why it belongs here", "rel": "topical | structural | part", "near": [{"label": "exact label of a map concept that it is most related to", "relation": "1 to 3 words that say what the new concept is to that concept, for example: generalizes, special case of, opposite of, same incentive"}]}]}
+Give 1 or 2 entries in "near".
+A cloud is a named group of neighboring concepts, with a category name of 2 to 4 words such as "Types of auctions". ${cloudNames.length ? "The clouds on the map now are: " + cloudNames.map((c) => `"${c}"`).join(", ") + "." : ""}
+${inside ? `The clicked point is inside the cloud "${inside}". Give concepts that are members of that cloud, and give that exact cloud name.`
+  : cloudNames.length ? `The clicked point is outside every cloud. The user wants a new cloud in this direction. Decide which new category of concepts this direction means: a category at the same level as the clouds on the map, and clearly different from each of them. Give its name as "cloud", and give concepts that are members of it. Do not give a concept that belongs in a cloud that is on the map. If no real new category exists in this direction, give an empty "concepts" list and set "exhausted" to true.`
+  : "Give a new cloud name."}
+For "rel": "topical" is a concept about the same subject. "structural" is a concept from a different subject that has the same underlying structure. "part" is a component of the enclosing concept.`;
+}
+async function explore(space, x, y) {
+  if (!nodes.size) return;
+  if (!sample) { status("Claude is not available in this view, so the map cannot add concepts.", true); return; }
+  const p = { parent: space, x, y }; pending.push(p);
+  status("Claude finds the concepts that belong at this point."); render();
+  try {
+    const out = await ask(explorePrompt(space, x, y));
+    const here = measure(space), have = new Set(here.map((it) => it.n.label.toLowerCase()));
+    let got = (Array.isArray(out.concepts) ? out.concepts : []).filter((c) => c && clean(c.label, 80) && !have.has(clean(c.label, 80).toLowerCase())).slice(0, 4);
+    if (space && nodes.has(space)) {
+      const host = nodes.get(space), outer = kids(host.parent).filter((k) => k.id !== space), sh = [...host.shares];
+      got = got.filter((c) => { const m = outer.find((k) => k.label.toLowerCase() === clean(c.label, 80).toLowerCase()); if (m && !sh.includes(m.id)) sh.push(m.id); return !m; });
+      if (sh.length !== host.shares.length) { put({ ...host, shares: sh }); if (!got.length) { status("That concept is already on the map. It now shows as shared."); return; } }
+    }
+    if (!got.length && out.exhausted === true) {
+      const name = clean(out.cloud, 40).toLowerCase(), mem = here.filter((it) => it.n.cloud && it.n.cloud.toLowerCase() === name);
+      if (mem.length) mem.forEach((it) => put({ ...it.n, full: true }));
+      else if (space && nodes.has(space)) put({ ...nodes.get(space), full: true });
+      status("Nothing more belongs here. " + clean(out.reason, 200));
+      return;
+    }
+    if (!got.length) throw new Error("Claude found no new concept for this point. Click a different point.");
+    const batch = uid(), dir = clean(out.direction, 60);
+    let cloud = cloudAt(space, x, y) || clean(out.cloud, 40);
+    const same = here.find((it) => it.n.cloud && it.n.cloud.toLowerCase() === cloud.toLowerCase());
+    if (same) cloud = same.n.cloud;
+    got.forEach((c, i) => {
+      const t = (-90 + i * 360 / got.length) * Math.PI / 180, rad = got.length > 1 ? RING : 0;
+      const why = {}; let links = [];
+      for (const nr of nearList(c.near)) {
+        const m = here.find((it) => it.n.label.toLowerCase() === clean(nr.label, 80).toLowerCase());
+        if (m && links.length < 2 && !links.includes(m.n.id)) { links.push(m.n.id); why[m.n.id] = clean(nr.relation, 30); }
+      }
+      if (!links.length) links = [here.map((it) => ({ it, d: Math.hypot(it.x - x, it.y - y) })).sort((a, b) => a.d - b.d)[0].it.n.id];
+      put(norm({ parent: space, label: c.label, summary: c.summary, rel: KIND[c.rel] && c.rel !== "root" ? c.rel : space ? "part" : "topical", x: x + Math.cos(t) * rad, y: y + Math.sin(t) * rad, links, why, batch, dir, cloud }, uid() + i));
+    });
+    status(dir ? "Added " + got.length + " concepts: " + dir + "." : "Added " + got.length + " concepts.");
+  } catch (e) { status(failText(e), true); }
+  finally { pending.splice(pending.indexOf(p), 1); render(); }
+}
+async function explode(id) {
+  const n = nodes.get(id);
+  if (!n || busy.has(id)) return;
+  if (!sample) { status("Claude is not available in this view, so the map cannot add concepts.", true); return; }
+  busy.add(id); status("Claude breaks \"" + n.label + "\" into its components."); render();
+  try {
+    const out = await ask(`You extend a concept map. ${spaceText(n.parent)}
+
+Break the concept "${n.label}" (${n.summary}) into its component concepts: the parts, mechanisms, assumptions or ideas that it is made of. Give 4 to 7, but if the concept has a fixed set of components, give exactly that set, from 2 to 8. Each component must be a concept in its own right that a person can explore further. Together they must cover the concept, and they must not overlap.
+
+Give each component a position inside a circle of radius 1. Put components that depend on each other near each other. Put the most fundamental component nearest (0, 0). Keep at least 0.5 between two components.
+
+${kids(n.parent).length > 1 ? `These concepts are already on the map next to "${n.label}": ${kids(n.parent).filter((k) => k.id !== id).map((k) => `"${k.label}"`).slice(0, 40).join(", ")}. If a component is the same concept as one of them, give it that exact label, so that the map shows it one time, shared.
+
+` : ""}Reply with JSON only, in this shape:
+{"parts": [{"label": "1 to 4 words", "summary": "one sentence of at most 28 words that says what it is and what it does in the whole", "x": 0.0, "y": 0.0, "near": [{"label": "exact label of another component that it is most related to", "relation": "1 to 3 words that say what this component is to that one, for example: depends on, enables, limits"}]}]}`);
+    const parts = (Array.isArray(out.parts) ? out.parts : []).filter((c) => c && clean(c.label, 80)).slice(0, 8);
+    if (!parts.length) throw new Error("Claude found no components for this concept. Try again.");
+    const sib = kids(n.parent).filter((k) => k.id !== id), shares = [...n.shares];
+    const fresh = parts.filter((c) => { const m = sib.find((k) => k.label.toLowerCase() === clean(c.label, 80).toLowerCase()); if (m && !shares.includes(m.id)) shares.push(m.id); return !m; });
+    if (!fresh.length) throw new Error("Claude found no components for this concept. Try again.");
+    const made = fresh.map((c, i) => norm({ parent: id, label: c.label, summary: c.summary, rel: "part", x: clamp(c.x, -1, 1) * 125, y: clamp(c.y, -1, 1) * 125 }, uid() + i));
+    made.forEach((m, i) => {
+      for (const nr of nearList(fresh[i].near)) {
+        const o = made.find((x) => x !== m && x.label.toLowerCase() === clean(nr.label, 80).toLowerCase());
+        if (o && m.links.length < 2 && !m.links.includes(o.id)) { m.links.push(o.id); if (clean(nr.relation, 30)) m.why[o.id] = clean(nr.relation, 30); }
+      }
+      put(m);
+    });
+    if (nodes.has(id)) put({ ...nodes.get(id), open: true, shares });
+    status("\"" + n.label + "\" now shows " + made.length + " components.");
+  } catch (e) { status(failText(e), true); }
+  finally { busy.delete(id); render(); }
+}
+async function tellMore(id) {
+  const n = nodes.get(id);
+  if (!n || telling.has(id)) return;
+  if (!sample) { status("Claude is not available in this view.", true); return; }
+  telling.add(id); status("Claude writes an overview of \"" + n.label + "\"."); render();
+  try {
+    const root = rootNode();
+    const around = measure(n.parent).filter((it) => it.n.id !== id).map((it) => ({ it, d: Math.hypot(it.x - n.x, it.y - n.y) })).sort((a, b) => a.d - b.d).slice(0, 3).map((o) => `"${o.it.n.label}"`).join(", ");
+    const host = n.parent ? nodes.get(n.parent) : null;
+    const second = n.rel === "root" ? "why the concept matters, and its most important limit"
+      : host ? `what it does in "${host.label}", and what fails in "${host.label}" without it`
+      : `how it is related to "${root.label}", and the one important way in which it is different`;
+    const r = await sample(`You write the overview of one concept on a concept map. ${spaceText(n.parent)}
+
+The concept is "${n.label}": ${n.summary}${n.dir ? ` It was added for the region of the map named "${n.dir}".` : ""}${around && n.rel !== "root" ? ` Its nearest neighbors on the map are ${around}.` : ""}
+
+Write an overview of "${n.label}" and of no other concept, in 2 short paragraphs, 130 words maximum in total. The reader possibly knows a part of this already, so do not assume knowledge and do not explain at length: give the complete picture in brief, and explain each special term in a few words when you first use it. Paragraph 1: what the concept is and how it works, with one concrete example. Paragraph 2: ${second}. Use plain text only, with one empty line between the paragraphs. Do not use headings, lists or markup. Do not comment on these instructions.`, { modelTier: "default", cache: false });
+    const text = (r && r.text || "").trim();
+    if (!text) throw new Error("Claude gave no answer. Try again.");
+    if (nodes.has(id)) put({ ...nodes.get(id), more: text.slice(0, 3000) });
+    status("");
+  } catch (e) { status(failText(e), true); }
+  finally { telling.delete(id); render(); }
+}
+function chatContext(n) {
+  const around = measure(n.parent).filter((it) => it.n.id !== n.id).map((it) => ({ it, d: Math.hypot(it.x - n.x, it.y - n.y) })).sort((a, b) => a.d - b.d).slice(0, 8).map((o) => `"${o.it.n.label}"`).join(", ");
+  return `You are the guide for one concept on a concept map. ${spaceText(n.parent)}
+
+The reader selected the concept "${n.label}": ${n.summary}${n.more ? "\nThe overview that the reader already has:\n" + n.more : ""}${around ? "\nConcepts near it on the map: " + around + "." : ""}
+
+Answer the reader's questions about "${n.label}". Use 120 words maximum, unless the reader asks for more detail. The reader possibly knows a part of the subject, so do not assume knowledge: explain each special term in a few words when you first use it. When a different concept is important for the answer, give its precise name. Use plain text only, with no headings, lists or markup.`;
+}
+async function chat(id, q) {
+  const n = nodes.get(id);
+  if (!n || talk || !sample) return;
+  talk = { id, q, a: "" }; status(""); render();
+  try {
+    const hist = n.chat.slice(-12);
+    while (hist.length && hist[0].role !== "user") hist.shift();
+    const msgs = [...hist.map((m) => ({ role: m.role, content: m.text })), { role: "user", content: q }];
+    msgs[0] = { role: "user", content: chatContext(n) + "\n\nThe reader asks: " + msgs[0].content };
+    const r = await sample(msgs, { modelTier: "default", cache: false, onText: (t) => {
+      if (!talk || !t || !t.text) return;
+      talk.a = t.text;
+      const last = $("msgs").lastElementChild;
+      if (sel === id && last && last.classList.contains("assistant")) last.textContent = t.text;
+    } });
+    const a = (r && r.text || "").trim();
+    if (!a) throw new Error("Claude gave no answer. Try again.");
+    if (!nodes.has(id)) return;
+    const entry = { role: "assistant", text: a.slice(0, 2500) };
+    put({ ...nodes.get(id), chat: [...nodes.get(id).chat, { role: "user", text: q }, entry].slice(-30) });
+    talk = null; render();
+    try {
+      const labels = kids(n.parent).map((k) => `"${k.label}"`).slice(0, 80).join(", ");
+      const out = await ask(`A reader asked a question about the concept "${n.label}" on a concept map, and got an answer.
+
+Question: ${q}
+Answer: ${a}
+
+Concepts on the map now: ${labels}.
+
+List the concepts, 3 maximum, that the answer names, that are important for it, that a person can explore as subjects of their own, and that are different from each concept on the map. If there is none, give an empty list. Reply with JSON only, in this shape:
+{"concepts": [{"label": "1 to 4 words", "summary": "one sentence of at most 28 words that says what it is and how it is related to ${n.label}", "relation": "1 to 3 words that say what it is to ${n.label}", "rel": "topical | structural | part"}]}
+For "rel": "topical" is a concept about the same subject. "structural" is a concept from a different subject that has the same underlying structure. "part" is a component of "${n.label}".`, "quick");
+      const ideas = (Array.isArray(out.concepts) ? out.concepts : []).filter((c) => c && clean(c.label, 80)).slice(0, 3);
+      const cur = nodes.get(id);
+      if (ideas.length && cur) {
+        const at = cur.chat.map((m) => m.role === "assistant" && m.text === entry.text).lastIndexOf(true);
+        if (at >= 0) { const list = cur.chat.slice(); list[at] = { ...list[at], ideas }; put(norm({ ...cur, chat: list }, id)); }
+      }
+    } catch (e) { /* The answer is saved. Suggestions are optional. */ }
+  } catch (e) { status(failText(e), true); }
+  finally { talk = null; render(); }
+}
+function addIdea(id, idea) {
+  const n = nodes.get(id), g = geo.get(id);
+  if (!n || !g) return;
+  const count = kids(n.parent).filter((k) => k.from === id).length;
+  const base = Math.hypot(g.lx, g.ly) > 1 ? Math.atan2(g.ly, g.lx) : -Math.PI / 2;
+  const t = base + [0, 0.9, -0.9, 1.8, -1.8, 2.7][count % 6] + Math.floor(count / 6) * 0.45, d = g.r + R + GAP + 20;
+  const rel = idea.rel === "part" && !n.parent ? "topical" : idea.rel;
+  put(norm({ parent: n.parent, label: idea.label, summary: idea.summary, rel, cloud: n.rel === "root" ? "" : n.cloud, from: id, x: g.lx + Math.cos(t) * d, y: g.ly + Math.sin(t) * d, links: [id], why: { [id]: idea.relation } }, uid()));
+  status("Added \"" + idea.label + "\" to the map.");
+  render();
+}
+async function reorganize() {
+  if (reorgBusy || !nodes.size) return;
+  if (!sample) { status("Claude is not available in this view, so the map cannot reorganize.", true); return; }
+  const picked = sel && nodes.get(sel), space = picked && picked.open && kids(picked.id).length ? picked.id : "";
+  const items = measure(space).filter((it) => it.n.rel !== "root").slice(0, 150);
+  if (items.length < 3) { status("There are too few concepts here to reorganize."); return; }
+  reorgBusy = true; status("Claude reorganizes " + (space ? "the inside of \"" + picked.label + "\"." : "the map.")); render();
+  try {
+    const fullNames = [...new Set(items.filter((it) => it.n.full && it.n.cloud).map((it) => it.n.cloud))];
+    const list = items.map((it) => `- "${it.n.label}" [${it.n.rel}${it.n.cloud ? ", cloud: " + it.n.cloud : ""}]: ${it.n.summary.slice(0, 110)}`).join("\n");
+    const out = await ask(`You reorganize a concept map so that its layout is clear. ${spaceText(space)}
+
+The concepts in this region now:
+${list}
+
+Put each concept in exactly one cloud. A cloud is a named group of concepts that change the central concept in the same way, with a category name of 2 to 4 words. You can keep, rename, merge or divide the clouds that are there now. Use 3 to 8 clouds, unless the concepts need a different number. A cloud of one concept is permitted when the concept fits no group.${fullNames.length ? " These clouds are complete sets, so keep their names and their members: " + fullNames.map((c) => `"${c}"`).join(", ") + "." : ""}
+
+Then arrange the clouds around the centre. Give each cloud an angle in degrees, from 0 to 359, so that clouds with related meanings are neighbors and clouds with opposite meanings are on opposite sides. Give each concept a distance from 1 to 3: 1 is very similar to the central concept, and 3 is very different.
+
+Reply with JSON only, in this shape:
+{"clouds": [{"name": "cloud name", "angle": 0, "concepts": [{"label": "exact label from the list", "distance": 1}]}]}
+Use each label from the list exactly one time. Do not add, remove or rename a concept.`);
+    const byLabel = new Map(items.map((it) => [it.n.label.toLowerCase(), it])), used = new Set(), groups = [];
+    for (const c of Array.isArray(out.clouds) ? out.clouds : []) {
+      if (!c) continue;
+      const g = { name: clean(c.name, 40), angle: clamp(c.angle, 0, 360), mem: [] };
+      for (const m of Array.isArray(c.concepts) ? c.concepts : []) {
+        const it = m && byLabel.get(clean(m.label, 80).toLowerCase());
+        if (it && !used.has(it.n.id)) { used.add(it.n.id); g.mem.push({ it, dist: clamp(m.distance, 1, 3) || 2 }); }
+      }
+      if (g.mem.length) groups.push(g);
+    }
+    if (used.size < items.length / 2) throw new Error("Claude gave a layout that the map cannot use. Try again.");
+    for (const it of items) if (!used.has(it.n.id)) {
+      let g = groups.find((x) => it.n.cloud && x.name.toLowerCase() === it.n.cloud.toLowerCase());
+      if (!g) { g = { name: it.n.cloud, angle: (Math.atan2(it.y, it.x) * 180 / Math.PI + 360) % 360, mem: [] }; groups.push(g); }
+      g.mem.push({ it, dist: 2 });
+    }
+    const GA = 2.39996, step = 66;
+    groups.sort((a, b) => a.angle - b.angle);
+    for (const g of groups) g.cr = step * Math.sqrt(g.mem.length - 1) + Math.max(...g.mem.map((m) => m.it.r)) + 12;
+    const total = groups.reduce((t, g) => t + 2 * g.cr + 70, 0);
+    const centre = measure(space).find((it) => it.n.rel === "root"), base = space ? 0 : (centre ? centre.r : R) + 80;
+    let theta = groups[0].angle * Math.PI / 180 - (2 * groups[0].cr + 70) / total * Math.PI;
+    const docs = [];
+    for (const g of groups) {
+      const span = (2 * g.cr + 70) / total * 2 * Math.PI, mid = theta + span / 2;
+      theta += span;
+      const far = groups.length === 1 && space ? 0 : Math.max(total / (2 * Math.PI), base + g.cr), ux = Math.cos(mid), uy = Math.sin(mid);
+      const spots = g.mem.map((m, i) => ({ x: step * Math.sqrt(i) * Math.cos(i * GA), y: step * Math.sqrt(i) * Math.sin(i * GA) })).sort((a, b) => (a.x * ux + a.y * uy) - (b.x * ux + b.y * uy));
+      g.mem.sort((a, b) => a.dist - b.dist).forEach((m, i) => {
+        const n = m.it.n;
+        docs.push({ ...n, x: ux * far + spots[i].x, y: uy * far + spots[i].y, cloud: g.name, full: n.full && n.cloud.toLowerCase() === g.name.toLowerCase() });
+      });
+    }
+    undo = docs.map((d) => nodes.get(d.id)).filter(Boolean);
+    fitted = false;
+    await putAll(docs);
+    status("The new layout has " + groups.filter((g) => g.name).length + " clouds. Use \"Undo reorganize\" to get the old layout back.");
+  } catch (e) { status(failText(e), true); }
+  finally { reorgBusy = false; render(); }
+}
+async function undoReorganize() {
+  if (!undo || reorgBusy) return;
+  const docs = undo.filter((d) => nodes.has(d.id)).map((d) => ({ ...nodes.get(d.id), x: d.x, y: d.y, cloud: d.cloud, full: d.full }));
+  undo = null; fitted = false; reorgBusy = true;
+  try { await putAll(docs); status("The old layout is back."); } finally { reorgBusy = false; render(); }
+}
+async function startMap(concept) {
+  if (starting || nodes.size) return;
+  if (!sample) { status("Claude is not available in this view, so the map cannot start.", true); return; }
+  starting = true; $("startbtn").disabled = true; status("Claude makes the first ring of concepts.");
+  try {
+    const out = await ask(`Make the first ring of a concept map around this concept: "${concept}".
+
+Give 10 concepts that are similar to it. About half must be "topical": concepts about the same subject. About half must be "structural": concepts from clearly different subjects that have the same underlying structure. Prefer specific, real, named concepts.
+
+Give each concept a position. The start concept is at (0, 0). Put concepts that are similar to each other near each other, so that each direction away from the centre is one kind of change to the start concept. The distance from the centre says how different the concept is: use distances from 1.8 to 4.2. Keep at least 1.2 between two concepts.
+
+Put the concepts into 3 to 5 clouds. A cloud is a named group of neighboring concepts that change the start concept in the same way, with a category name of 2 to 4 words such as "Types of auctions". The concepts of one cloud must be near each other.
+
+Reply with JSON only, in this shape:
+{"label": "the start concept in 1 to 4 words", "summary": "one sentence of at most 28 words", "concepts": [{"label": "1 to 4 words", "summary": "one sentence of at most 28 words that says what it is and how it is similar", "rel": "topical | structural", "relation": "1 to 3 words that say what it is to the start concept, for example: generalizes, opposite of, same incentive", "cloud": "name of its cloud", "x": 0.0, "y": 0.0}]}`);
+    const list = (Array.isArray(out.concepts) ? out.concepts : []).filter((c) => c && clean(c.label, 80)).slice(0, 14);
+    if (!list.length) throw new Error("Claude found no concepts. Try a different start concept.");
+    if (nodes.size) return;
+    put(norm({ parent: "", label: out.label || concept, summary: out.summary, rel: "root", x: 0, y: 0 }, "root"));
+    list.forEach((c, i) => put(norm({ parent: "", label: c.label, summary: c.summary, rel: c.rel === "structural" ? "structural" : "topical", cloud: c.cloud, x: clamp(c.x, -6, 6) * S, y: clamp(c.y, -6, 6) * S, links: ["root"], why: { root: c.relation } }, uid() + i)));
+    status("");
+  } catch (e) { status(failText(e), true); }
+  finally { starting = false; $("startbtn").disabled = false; render(); }
+}
+
+/* Pointer input */
+function worldPoint(ev) { const b = svg.getBoundingClientRect(); return { x: (ev.clientX - b.left - view.x) / view.k, y: (ev.clientY - b.top - view.y) / view.k }; }
+let press = null;
+svg.addEventListener("pointerdown", (ev) => {
+  if (ev.button) return;
+  const t = ev.target.closest ? ev.target : null, nodeEl = t && t.closest("[data-node]"), spaceEl = t && t.closest("[data-space]");
+  press = { sx: ev.clientX, sy: ev.clientY, vx: view.x, vy: view.y, node: nodeEl ? nodeEl.dataset.node : null, space: spaceEl ? spaceEl.dataset.space : "", moved: false };
+  svg.setPointerCapture(ev.pointerId);
+});
+svg.addEventListener("pointermove", (ev) => {
+  if (!press) return;
+  const dx = ev.clientX - press.sx, dy = ev.clientY - press.sy;
+  if (!press.moved && Math.hypot(dx, dy) < 5) return;
+  const n = press.node && nodes.get(press.node);
+  if (!press.moved) {
+    press.moved = true;
+    if (n && n.rel !== "root") { const g = geo.get(n.id); drag = { id: n.id, x: g.lx, y: g.ly }; } else svg.classList.add("panning");
+  }
+  if (drag) { nodes.set(drag.id, { ...nodes.get(drag.id), x: drag.x + dx / view.k, y: drag.y + dy / view.k }); render(); }
+  else { view.x = press.vx + dx; view.y = press.vy + dy; world.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`); }
+});
+function release(ev, cancelled) {
+  if (!press) return;
+  const p = press; press = null; svg.classList.remove("panning");
+  if (drag) { const id = drag.id; drag = null; if (nodes.has(id)) put(nodes.get(id)); render(); return; }
+  if (p.moved || cancelled) return;
+  if (p.node) { sel = p.node; status(""); render(); return; }
+  if (sel) { sel = null; render(); return; }
+  const w = worldPoint(ev), g = p.space ? geo.get(p.space) : null;
+  explore(p.space && g ? p.space : "", w.x - (g ? g.ax : 0), w.y - (g ? g.ay : 0));
+}
+svg.addEventListener("pointerup", (ev) => release(ev, false));
+svg.addEventListener("pointercancel", (ev) => release(ev, true));
+svg.addEventListener("keydown", (ev) => {
+  const t = ev.target.closest && ev.target.closest("[data-node]");
+  if (t && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); sel = t.dataset.node; render(); }
+});
+svg.addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  const b = svg.getBoundingClientRect(), mx = ev.clientX - b.left, my = ev.clientY - b.top;
+  const k = Math.min(3, Math.max(0.15, view.k * Math.exp(-ev.deltaY * 0.0015)));
+  view.x = mx - (mx - view.x) * k / view.k; view.y = my - (my - view.y) * k / view.k; view.k = k;
+  world.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
+}, { passive: false });
+$("fit").addEventListener("click", fit);
+$("reorg").addEventListener("click", reorganize);
+$("undo").addEventListener("click", undoReorganize);
+$("chatform").addEventListener("submit", (ev) => { ev.preventDefault(); const v = clean($("q").value, 1000); if (v && sel) { $("q").value = ""; chat(sel, v); } });
+$("startform").addEventListener("submit", (ev) => { ev.preventDefault(); const v = clean($("seed").value, 120); if (v) startMap(v); });
+
+/* Storage */
+function onSnap(snap) {
+  const seen = new Set();
+  for (const d of snap.docs) {
+    seen.add(d.id);
+    if ((drag && drag.id === d.id) || hold.has(d.id)) continue;
+    nodes.set(d.id, norm(d.data() || {}, d.id));
+  }
+  if (!snap.metadata.fromCache) {
+    if (localOnly.size) {
+      const mine = [...localOnly]; localOnly.clear();
+      if (snap.docs.length) mine.forEach((id) => { if (!seen.has(id)) nodes.delete(id); });
+      else mine.forEach((id) => { if (nodes.has(id)) { put(nodes.get(id)); seen.add(id); } });
+    }
+    for (const id of [...nodes.keys()]) if (!seen.has(id)) nodes.delete(id);
+    if (!settled) { settled = true; status(""); }
+  }
+  render();
+}
+const loadTimer = setTimeout(() => { if (!settled) { settled = true; status(nodes.size ? "The saved map cannot be reached now. The map on screen is possibly out of date." : ""); render(); } }, 10000);
+const use = (name) => (window.claude && window.claude.use ? window.claude.use(name).catch(() => null) : Promise.resolve(null));
+use("sample").then((s) => { sample = s; render(); });
+use("db").then((d) => {
+  if (!d) { clearTimeout(loadTimer); settled = true; status(""); render(); return; }
+  db = d;
+  db.collection("nodes").limit(1000).onSnapshot(onSnap, (e) => { settled = true; status("The connection to the saved map stopped. Changes from now on are not saved.", true); db = null; render(); });
+});
+render();
+</script>
+</body>
+</html>
