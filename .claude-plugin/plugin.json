@@ -1,0 +1,7 @@
+{
+  "name": "concept-space",
+  "version": "0.1.0",
+  "description": "Make an interactive map of the concept space around one idea: similar concepts in named clouds, components inside exploded concepts, and a chat for each concept",
+  "author": { "name": "zdcthomas" },
+  "repository": "https://github.com/zdcthomas/concept-space"
+}

@@ -18,11 +18,20 @@ You give one idea. Claude publishes a private artifact page with that idea at th
 
 ## Install
 
-Link the skill into your personal skills folder:
+As a plugin, in Claude Code:
+
+```
+/plugin marketplace add zdcthomas/concept-space
+/plugin install concept-space@concept-space
+```
+
+Or, to work on the skill, clone the repo and link the skill into your personal skills folder:
 
 ```bash
 ln -s "$PWD/skills/concept-space" ~/.claude/skills/concept-space
 ```
+
+Use one method only. With the two together, Claude Code loads the skill two times.
 
 Then ask Claude Code to map an idea, for example "map the concept space around second-price auctions".
 

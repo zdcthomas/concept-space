@@ -1,0 +1,16 @@
+{
+  "name": "concept-space",
+  "owner": {
+    "name": "zdcthomas"
+  },
+  "metadata": {
+    "description": "The concept-space skill: interactive maps of the concept space around one idea"
+  },
+  "plugins": [
+    {
+      "name": "concept-space",
+      "source": "./",
+      "description": "Make an interactive map of the concept space around one idea"
+    }
+  ]
+}
