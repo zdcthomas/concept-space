@@ -11,7 +11,7 @@ You give one idea. Claude publishes a private artifact page with that idea at th
 - **Clouds.** Named, dotted outlines group neighboring concepts. A click inside a cloud adds concepts to that cloud. A click outside every cloud adds a new cloud for that direction.
 - **Explode.** A concept opens to show its component concepts inside it. You explore them the same way.
 - **Shared concepts.** A concept that is on a level and is also a component of an open concept shows one time, on the border, as in a Venn diagram.
-- **Overview and chat.** Each concept has an overview and its own chat. Concepts that an answer names can go on the map with one click.
+- **Overview and chat.** Each concept has an overview and its own chat. The overview and the answers can contain Markdown, math and small SVG diagrams. Concepts that an answer names can go on the map with one click.
 - **Complete regions.** When a region is a closed set that the map already holds, Claude adds nothing and the map marks it complete.
 - **Edge labels.** Each line says what one concept is to the other.
 - **Reorganize.** Claude groups the concepts into clouds again and the page makes a new layout, with an undo.

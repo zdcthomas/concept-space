@@ -6,6 +6,7 @@
 <title>Concept space</title>
 <meta name="claude:search" content="An interactive map of concepts around one starting idea. Click an empty point on the canvas and Claude adds concepts that belong in that region. Select a concept to read it or to explode it into its component concepts, which show inside it. Also called an idea map, concept map or mind map.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -64,6 +65,26 @@ main { flex: 1; min-height: 0; display: flex; }
 svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
 svg.panning { cursor: grabbing; }
 aside { width: 340px; flex: none; border-left: 1px solid var(--line); background: var(--surface); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+aside.wide { width: min(760px, 62%); }
+#wide { align-self: flex-end; font-size: 12px; padding: 3px 10px; margin-bottom: -8px; }
+.rich { contain: paint; overflow-x: auto; overflow-wrap: anywhere; }
+.rich > :first-child { margin-top: 0; }
+.rich > :last-child { margin-bottom: 0; }
+.rich p, .rich ul, .rich ol, .rich table, .rich pre, .rich blockquote { margin: 0 0 10px; }
+.rich ul, .rich ol { padding-left: 20px; display: block; }
+.rich li { margin-bottom: 3px; }
+.rich table { border-collapse: collapse; font-size: 13px; }
+.rich th, .rich td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.rich th { background: var(--bg); font-weight: 600; }
+.rich code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; background: var(--bg); padding: 1px 4px; border-radius: 3px; }
+.rich pre { background: var(--bg); padding: 8px 10px; border-radius: 6px; overflow-x: auto; }
+.rich pre code { background: none; padding: 0; }
+.rich blockquote { border-left: 3px solid var(--line); padding-left: 10px; color: var(--muted); }
+.rich a { color: var(--topical); }
+.rich svg { display: block; max-width: 100%; height: auto; margin: 10px 0; color: var(--ink); }
+.rich .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; margin: 8px 0; }
+.msg.rich { white-space: normal; }
+@media (max-width: 720px) { aside.wide { width: auto; } #wide { display: none; } }
 #chat { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
 #chat[hidden] { display: none; }
 #chat h3 { font-family: var(--display); font-size: 15px; margin: 0; }
@@ -161,6 +182,7 @@ input { font: inherit; color: var(--ink); background: var(--bg); border: 1px sol
     <p id="status" role="status"></p>
   </div>
   <aside>
+    <button id="wide" type="button">Wide panel</button>
     <div id="detail" aria-live="polite"></div>
     <section id="chat" hidden>
       <h3>Ask about this concept</h3>
@@ -173,6 +195,9 @@ input { font: inherit; color: var(--ink); background: var(--bg); border: 1px sol
     </section>
   </aside>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script>
 "use strict";
 const R = 46, GAP = 14, PAD = 40, RING = 78, S = 100, NS = "http://www.w3.org/2000/svg";
@@ -198,10 +223,10 @@ function norm(d, id) {
     rel: KIND[d.rel] ? d.rel : "topical", x: clamp(d.x, -1e5, 1e5), y: clamp(d.y, -1e5, 1e5),
     links: Array.isArray(d.links) ? d.links.filter((l) => typeof l === "string").slice(0, 6) : [],
     why: Object.fromEntries(Object.entries(d.why && typeof d.why === "object" && !Array.isArray(d.why) ? d.why : {}).filter((e) => clean(e[1], 30)).slice(0, 6).map((e) => [e[0], clean(e[1], 30)])),
-    open: d.open === true, full: d.full === true, more: typeof d.more === "string" ? d.more.trim().slice(0, 3000) : "", cloud: clean(d.cloud, 40), from: typeof d.from === "string" ? d.from : "",
+    open: d.open === true, full: d.full === true, more: typeof d.more === "string" ? d.more.trim().slice(0, 8000) : "", cloud: clean(d.cloud, 40), from: typeof d.from === "string" ? d.from : "",
     shares: Array.isArray(d.shares) ? d.shares.filter((l) => typeof l === "string").slice(0, 12) : [],
-    chat: (Array.isArray(d.chat) ? d.chat : []).filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string").slice(-30).map((m) => {
-      const o = { role: m.role, text: m.text.slice(0, 2500) };
+    chat: (Array.isArray(d.chat) ? d.chat : []).filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string").slice(-20).map((m) => {
+      const o = { role: m.role, text: m.text.slice(0, 6000) };
       if (Array.isArray(m.ideas)) o.ideas = m.ideas.filter((i) => i && clean(i.label, 80)).slice(0, 3).map((i) => ({ label: clean(i.label, 80), summary: clean(i.summary, 400), rel: KIND[i.rel] && i.rel !== "root" ? i.rel : "topical", relation: clean(i.relation, 30) }));
       return o;
     }),
@@ -417,6 +442,35 @@ function fit() {
   render();
 }
 
+/* Markdown, math and SVG diagrams from Claude. The text is from a model, so each part goes through a sanitizer, and with no sanitizer the text shows as written. */
+const noSvg = (t) => String(t).replace(/```svg[\s\S]*?```/g, "[diagram]");
+function rich(text) {
+  const box = document.createElement("div"); box.className = "rich";
+  const P = window.DOMPurify, M = window.marked;
+  if (!P || !P.sanitize || !M || !M.parse) { box.textContent = noSvg(text); box.style.whiteSpace = "pre-wrap"; return box; }
+  const keep = [], stash = (html) => "ZZKEEP" + (keep.push(html) - 1) + "ZZ";
+  const math = (tex, display) => {
+    if (!window.katex) return stash(P.sanitize(display ? "$$" + tex + "$$" : "\\(" + tex + "\\)", { ALLOWED_TAGS: [] }));
+    try { return stash(window.katex.renderToString(tex.trim(), { displayMode: display, throwOnError: false })); }
+    catch (e) { return stash(P.sanitize(tex, { ALLOWED_TAGS: [] })); }
+  };
+  let src = String(text).replace(/```svg\s*([\s\S]*?)```/g, (m, body) => {
+    const svg = P.sanitize(body, { USE_PROFILES: { svg: true }, FORBID_TAGS: ["style", "script", "foreignObject", "image", "a", "use"], FORBID_ATTR: ["style", "class", "id", "href", "xlink:href"] });
+    return svg.indexOf("<svg") >= 0 ? "\n\n" + stash(svg) + "\n\n" : "";
+  });
+  src = src.replace(/\$\$([\s\S]+?)\$\$/g, (m, t) => math(t, true)).replace(/\\\[([\s\S]+?)\\\]/g, (m, t) => math(t, true)).replace(/\\\(([\s\S]+?)\\\)/g, (m, t) => math(t, false));
+  let html;
+  try { html = M.parse(src, { gfm: true }); } catch (e) { box.textContent = noSvg(text); box.style.whiteSpace = "pre-wrap"; return box; }
+  html = P.sanitize(html, { FORBID_TAGS: ["style", "form", "input", "button", "textarea", "select", "option", "img", "picture", "video", "audio", "iframe", "svg", "math"], FORBID_ATTR: ["style", "class", "id", "color", "bgcolor", "width", "height"] });
+  box.innerHTML = html.replace(/ZZKEEP(\d+)ZZ/g, (m, i) => keep[+i] || "");
+  for (const a of box.querySelectorAll("a")) {
+    const h = a.getAttribute("href") || "";
+    if (h.indexOf("https://") !== 0) a.replaceWith(document.createTextNode(a.textContent));
+    else { a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener noreferrer"); }
+  }
+  return box;
+}
+const RICH = `Format the answer as Markdown. Use short paragraphs. Use bold for a key term when you first use it. Use a list or a small table only when the content is a list or a comparison. Write math as LaTeX between \\( and \\) in a sentence, or between $$ and $$ on lines of its own. Do not use a single $ for math. When a picture explains the idea better than words, add one diagram: an SVG in a fenced block that starts with \`\`\`svg. The SVG must have a viewBox about 420 wide, must use only currentColor for strokes, fills and text (use fill="none" and opacity for emphasis), must have text of font-size 12 or more, and must have no style, script, link or image. Most answers need no diagram. Do not use headings, links or images.`;
 function addEl(parent, tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; parent.append(e); return e; }
 function renderPanel() {
   const d = $("detail"); d.replaceChildren();
@@ -438,7 +492,7 @@ function renderPanel() {
   addEl(d, "span", "chip " + n.rel, KIND[n.rel]);
   addEl(d, "h2", "", n.label);
   addEl(d, "p", "", n.summary || "No description.");
-  for (const para of n.more.split(/\n\s*\n/)) if (para.trim()) addEl(d, "p", "", para.replace(/\s+/g, " ").trim());
+  if (n.more) d.append(rich(n.more));
   const chain = []; for (let p = nodes.get(n.parent); p; p = nodes.get(p.parent)) chain.unshift(p.label);
   if (chain.length) addEl(d, "p", "meta", "Inside: " + chain.join(" › "));
   const hosts = kids(n.parent).filter((k) => k.shares.includes(n.id)).map((k) => k.label);
@@ -467,10 +521,11 @@ function renderChat(n) {
   const live = talk && talk.id === n.id;
   $("q").disabled = $("send").disabled = !!talk || !sample;
   const m = $("msgs"); m.replaceChildren();
-  const list = live ? [...n.chat, { role: "user", text: talk.q }, { role: "assistant", text: talk.a || "Claude is thinking." }] : n.chat;
+  const list = live ? [...n.chat, { role: "user", text: talk.q }, { role: "assistant", text: talk.a || "Claude is thinking.", live: true }] : n.chat;
   const have = new Set(kids(n.parent).map((k) => k.label.toLowerCase()));
   for (const msg of list) {
-    addEl(m, "div", "msg " + msg.role, msg.text);
+    if (msg.role === "assistant" && !msg.live) { const b = rich(msg.text); b.className = "msg assistant rich"; m.append(b); }
+    else addEl(m, "div", "msg " + msg.role, msg.text);
     const ideas = (msg.ideas || []).filter((i) => !have.has(i.label.toLowerCase()));
     if (!ideas.length) continue;
     const row = addEl(m, "div", "ideas"); addEl(row, "span", "", "Add to the map:");
@@ -631,10 +686,10 @@ async function tellMore(id) {
 
 The concept is "${n.label}": ${n.summary}${n.dir ? ` It was added for the region of the map named "${n.dir}".` : ""}${around && n.rel !== "root" ? ` Its nearest neighbors on the map are ${around}.` : ""}
 
-Write an overview of "${n.label}" and of no other concept, in 2 short paragraphs, 130 words maximum in total. The reader possibly knows a part of this already, so do not assume knowledge and do not explain at length: give the complete picture in brief, and explain each special term in a few words when you first use it. Paragraph 1: what the concept is and how it works, with one concrete example. Paragraph 2: ${second}. Use plain text only, with one empty line between the paragraphs. Do not use headings, lists or markup. Do not comment on these instructions.`, { modelTier: "default", cache: false });
+Write an overview of "${n.label}" and of no other concept, in 2 short paragraphs, 150 words maximum in total. The reader possibly knows a part of this already, so do not assume knowledge and do not explain at length: give the complete picture in brief, and explain each special term in a few words when you first use it. Paragraph 1: what the concept is and how it works, with one concrete example. Paragraph 2: ${second}. ${RICH} Do not comment on these instructions.`, { modelTier: "default", cache: false });
     const text = (r && r.text || "").trim();
     if (!text) throw new Error("Claude gave no answer. Try again.");
-    if (nodes.has(id)) put({ ...nodes.get(id), more: text.slice(0, 3000) });
+    if (nodes.has(id)) put({ ...nodes.get(id), more: text.slice(0, 8000) });
     status("");
   } catch (e) { status(failText(e), true); }
   finally { telling.delete(id); render(); }
@@ -643,9 +698,9 @@ function chatContext(n) {
   const around = measure(n.parent).filter((it) => it.n.id !== n.id).map((it) => ({ it, d: Math.hypot(it.x - n.x, it.y - n.y) })).sort((a, b) => a.d - b.d).slice(0, 8).map((o) => `"${o.it.n.label}"`).join(", ");
   return `You are the guide for one concept on a concept map. ${spaceText(n.parent)}
 
-The reader selected the concept "${n.label}": ${n.summary}${n.more ? "\nThe overview that the reader already has:\n" + n.more : ""}${around ? "\nConcepts near it on the map: " + around + "." : ""}
+The reader selected the concept "${n.label}": ${n.summary}${n.more ? "\nThe overview that the reader already has:\n" + noSvg(n.more) : ""}${around ? "\nConcepts near it on the map: " + around + "." : ""}
 
-Answer the reader's questions about "${n.label}". Use 120 words maximum, unless the reader asks for more detail. The reader possibly knows a part of the subject, so do not assume knowledge: explain each special term in a few words when you first use it. When a different concept is important for the answer, give its precise name. Use plain text only, with no headings, lists or markup.`;
+Answer the reader's questions about "${n.label}". Use 120 words maximum, unless the reader asks for more detail. The reader possibly knows a part of the subject, so do not assume knowledge: explain each special term in a few words when you first use it. When a different concept is important for the answer, give its precise name. ${RICH}`;
 }
 async function chat(id, q) {
   const n = nodes.get(id);
@@ -654,7 +709,7 @@ async function chat(id, q) {
   try {
     const hist = n.chat.slice(-12);
     while (hist.length && hist[0].role !== "user") hist.shift();
-    const msgs = [...hist.map((m) => ({ role: m.role, content: m.text })), { role: "user", content: q }];
+    const msgs = [...hist.map((m) => ({ role: m.role, content: m.role === "assistant" ? noSvg(m.text) : m.text })), { role: "user", content: q }];
     msgs[0] = { role: "user", content: chatContext(n) + "\n\nThe reader asks: " + msgs[0].content };
     const r = await sample(msgs, { modelTier: "default", cache: false, onText: (t) => {
       if (!talk || !t || !t.text) return;
@@ -665,15 +720,15 @@ async function chat(id, q) {
     const a = (r && r.text || "").trim();
     if (!a) throw new Error("Claude gave no answer. Try again.");
     if (!nodes.has(id)) return;
-    const entry = { role: "assistant", text: a.slice(0, 2500) };
-    put({ ...nodes.get(id), chat: [...nodes.get(id).chat, { role: "user", text: q }, entry].slice(-30) });
+    const entry = { role: "assistant", text: a.slice(0, 6000) };
+    put({ ...nodes.get(id), chat: [...nodes.get(id).chat, { role: "user", text: q }, entry].slice(-20) });
     talk = null; render();
     try {
       const labels = kids(n.parent).map((k) => `"${k.label}"`).slice(0, 80).join(", ");
       const out = await ask(`A reader asked a question about the concept "${n.label}" on a concept map, and got an answer.
 
 Question: ${q}
-Answer: ${a}
+Answer: ${noSvg(a)}
 
 Concepts on the map now: ${labels}.
 
@@ -839,6 +894,14 @@ svg.addEventListener("wheel", (ev) => {
   world.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
 }, { passive: false });
 $("fit").addEventListener("click", fit);
+let wide = false;
+try { wide = localStorage.getItem("concept-space-wide") === "1"; } catch (e) { /* The setting is a convenience only. */ }
+function setWide(v) {
+  wide = v; document.querySelector("aside").classList.toggle("wide", v); $("wide").textContent = v ? "Narrow panel" : "Wide panel";
+  try { localStorage.setItem("concept-space-wide", v ? "1" : "0"); } catch (e) { /* See above. */ }
+}
+$("wide").addEventListener("click", () => setWide(!wide));
+setWide(wide);
 $("reorg").addEventListener("click", reorganize);
 $("undo").addEventListener("click", undoReorganize);
 $("chatform").addEventListener("submit", (ev) => { ev.preventDefault(); const v = clean($("q").value, 1000); if (v && sel) { $("q").value = ""; chat(sel, v); } });
